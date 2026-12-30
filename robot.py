@@ -1,11 +1,10 @@
 import os,json,time,re,datetime as dt,urllib.request,urllib.parse,xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 KEY=os.environ["FINNHUB_KEY"].strip()
-US="NVDA AMD AVGO MU ARM TSM MSFT GOOGL AMZN META AAPL PLTR CRWD SNOW TSLA RIVN LMT RTX NOC KTOS LLY NVO MRNA CRSP VRTX CEG VST OKLO SMR NEE RKLB ASTS IONQ RGTI COIN HOOD SOFI SHOP UBER NFLX QBTS QUBT NNE LUNR RDW RCAT SOUN BBAI SERV BEAM NTLA RXRX TEM HIMS ENVX EOSE JOBY ACHR".split()
-EU=["Airbus","Thales","Dassault Aviation","Safran","Schneider Electric","STMicroelectronics","TotalEnergies","Sanofi","Atos","Eutelsat","Rheinmetall","ASML"]
-SMALL={"Exail Technologies":"exail.com","Lumibird":"lumibird.com","2CRSi":"2crsi.com","Nanobiotix":"nanobiotix.com","Valneva":"valneva.com","Inventiva":"inventivapharma.com","Soitec":"soitec.com","Kalray":"kalrayinc.com"}
-DOM=dict(zip(EU,"airbus.com thalesgroup.com dassault-aviation.com safran-group.com se.com st.com totalenergies.com sanofi.com atos.net eutelsat.com rheinmetall.com asml.com".split()),**SMALL)
-EU+=list(SMALL)
+US="IONQ RGTI QBTS QUBT ARQQ LAES OKLO SMR NNE LTBR UEC RKLB ASTS LUNR RDW BKSY PL SATL KTOS RCAT UMAC ONDS SOUN BBAI SERV AEVA OUST NVTS INDI CRSP BEAM NTLA RXRX ABCL VKTX TEM HIMS ENVX EOSE FLNC JOBY ACHR".split()
+SMALL={"Exail Technologies":"exail.com","Lumibird":"lumibird.com","2CRSi":"2crsi.com","Nanobiotix":"nanobiotix.com","Valneva":"valneva.com","Inventiva":"inventivapharma.com","Soitec":"soitec.com","Kalray":"kalrayinc.com","Waga Energy":"waga-energy.com","Lhyfe":"lhyfe.com"}
+DOM=SMALL
+EU=list(SMALL)
 POS=r"contract|deal|acqui|beats|raises|approv|partnership|record|upgrade|contrat|rachat|hausse|commande|partenariat|relève"
 NEG=r"lawsuit|downgrade|miss(es|ed)?\b|\bcuts?\b|probe|recall|offering|plunge|chute|enquête|abaisse|perte|amende"
 RUM=r"reportedly|rumou?r|sources|in talks|takeover|considering|selon des|rumeur|envisage|pourparlers|\bOPA\b"
@@ -47,6 +46,36 @@ def analyse(items):
     news=[{"d":int(d),"t":t,"s":s,"u":u,"k":"Rumeur" if re.search(RUM,t,re.I) else "Officiel" if re.search(OFF,s,re.I) else "Presse"} for d,t,s,u in recent[:5]]
     return score,why,news
 
+CATS=[(r"contract|awarded|order|contrat|commande","Nouveau contrat ou commande : des revenus en plus à attendre",0),
+(r"partner|collaborat|partenariat|alliance","Partenariat annoncé : accès à de nouveaux clients ou technologies",0),
+(r"fda|approv|clearance|phase [123]|trial|autorisation|essai","Étape réglementaire ou essai clinique : à lire, le résultat peut être bon ou mauvais",0),
+(r"acqui|takeover|buyout|merger|rachat|\bOPA\b|fusion","Rachat ou fusion évoqué",0),
+(r"beats|raises (guidance|outlook)|record|revenue (grow|surg|jump)|chiffre d'affaires en hausse|croissance","Activité ou prévisions en hausse",0),
+(r"upgrade|price target (raise|hike)|initiat|relève|à l'achat","Des analystes s'y intéressent ou relèvent leur avis",0),
+(r"invest|funding|grant|financement|subvention|levée","Argent frais ou investissement",0),
+(r"launch|unveil|lance|dévoile","Nouveau produit ou lancement",0),
+(r"offering|dilut|augmentation de capital","Nouvelles actions émises : ta part serait diluée",1),
+(r"lawsuit|probe|investigation|fraud|short report|enquête|plainte","Plainte, enquête ou attaque de vendeurs à découvert",1),
+(r"downgrade|miss(es|ed)?\b|plunge|delay|chute|abaisse|perte|retard","Mauvaise nouvelle récente : chute, retard ou résultats décevants",1)]
+TRAD={}
+def fr(t):
+    if t not in TRAD:
+        try:
+            u="https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q="+urllib.parse.quote(t)
+            j=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=10).read())
+            TRAD[t]="".join(p[0] for p in j[0]); time.sleep(0.3)
+        except Exception: return t
+    return TRAD[t]
+
+def synthese(items,nom,s):
+    key=nom.split()[0].lower().strip(",.")
+    rel=[t for d,t,*_ in sorted(items,reverse=True) if NOW-d<604800 and (key in t.lower() or re.search(rf"\b{re.escape(s)}\b",t))]
+    out=[]
+    for rx,label,risk in CATS:
+        m=[t for t in rel if re.search(rx,t,re.I)]
+        if m: out.append({"t":label,"n":len(m),"ex":fr(m[0]),"risk":risk,"rum":bool(re.search(RUM,m[0],re.I))})
+    return sorted(out,key=lambda o:-o["n"])
+
 def load(f,d):
     try: return json.load(open(f))
     except Exception: return d
@@ -69,7 +98,9 @@ for s in US:
         if abs(d)>0.02: score+=7 if d>0 else -7; why.append("Analystes plus positifs" if d>0 else "Analystes plus prudents")
     w=((fh("stock/metric",symbol=s,metric="all") or {}).get("metric") or {}).get("5DayPriceReturnDaily")
     if w is not None and w>10: score-=10; why.append(f"Déjà +{w:.0f} % en 5 jours")
-    stocks.append({"s":s,"z":"US","nom":pr.get("name",s),"logo":pr.get("logo",""),"cap":cap,"small":0<cap<10000,"score":max(0,min(100,score)),"why":why,"news":news,"p":q.get("c"),"dp":q.get("dp")})
+    for n in news: n["t"]=fr(n["t"])
+    raisons=synthese([(n["datetime"],n["headline"]) for n in raw],pr.get("name",s),s)
+    stocks.append({"raisons":raisons,"s":s,"z":"US","nom":pr.get("name",s),"logo":pr.get("logo",""),"cap":cap,"small":0<cap<5000,"score":max(0,min(100,score)),"why":why,"news":news,"p":q.get("c"),"dp":q.get("dp")})
 
 for name in EU:
     xml=get("https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":f'"{name}" action when:14d',"hl":"fr","gl":"FR","ceid":"FR:fr"}))
@@ -78,7 +109,8 @@ for name in EU:
         for i in ET.fromstring(xml).iter("item"):
             items.append((parsedate_to_datetime(i.findtext("pubDate")).timestamp(),i.findtext("title"),i.findtext("source") or "",i.findtext("link")))
     score,why,news=analyse(items)
-    stocks.append({"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":name in SMALL,"score":max(0,min(100,score)),"why":why,"news":news})
+    for n in news: n["t"]=fr(n["t"])
+    stocks.append({"raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":True,"score":max(0,min(100,score)),"why":why,"news":news})
 
 hist=load("history.json",[])
 price={x["s"]:x.get("p") for x in stocks}
