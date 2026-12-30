@@ -77,6 +77,24 @@ def synthese(items,nom,s):
         if m: out.append({"t":label,"n":len(m),"ex":fr(m[0]),"risk":risk,"rum":bool(re.search(RUM,m[0],re.I))})
     return sorted(out,key=lambda o:-o["n"])
 
+SITES="boursorama.com zonebourse.com lesechos.fr investir.lesechos.fr tradingsat.com boursier.com bfmtv.com latribune.fr capital.fr fr.investing.com".split()
+
+def gnews(q):
+    xml=get("https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":q+" when:14d","hl":"fr","gl":"FR","ceid":"FR:fr"}))
+    items=[]
+    try:
+        for i in ET.fromstring(xml).iter("item"):
+            items.append((parsedate_to_datetime(i.findtext("pubDate")).timestamp(),i.findtext("title"),i.findtext("source") or "",i.findtext("link")))
+    except Exception as e: print("flux illisible",q,e)
+    return items
+
+def articles(nom,extra=()):
+    court=re.sub(r"[,.]? (Inc|Corp|Corporation|Ltd|PLC|Holdings?|Group|SE|SA|NV)\b.*","",nom)
+    tout=list(extra)+gnews(f'"{court}" (action OR bourse)')+gnews(f'"{court}" ('+" OR ".join("site:"+s for s in SITES)+")")
+    vus={}
+    for i in tout: vus.setdefault(re.sub(r"\W","",i[1].split(" - ")[0].lower())[:70],i)
+    return list(vus.values())
+
 def load(f,d):
     try: return json.load(open(f))
     except Exception: return d
@@ -85,9 +103,10 @@ stocks=[]
 today=dt.date.today()
 for s in US:
     raw=fh("company-news",symbol=s,**{"from":str(today-dt.timedelta(14)),"to":str(today)}) or []
-    score,why,news=analyse([(n["datetime"],n["headline"],n["source"],n["url"]) for n in raw])
-    q=fh("quote",symbol=s) or {}
     pr=fh("stock/profile2",symbol=s) or {}
+    items=articles(pr.get("name") or s,[(n["datetime"],n["headline"],n["source"],n["url"]) for n in raw])
+    score,why,news=analyse(items)
+    q=fh("quote",symbol=s) or {}
     cap=pr.get("marketCapitalization") or 0
     ins=(fh("stock/insider-transactions",symbol=s,**{"from":str(today-dt.timedelta(90))}) or {}).get("data",[])
     buys=sum(1 for t in ins if t.get("transactionCode")=="P")
@@ -100,15 +119,11 @@ for s in US:
     w=((fh("stock/metric",symbol=s,metric="all") or {}).get("metric") or {}).get("5DayPriceReturnDaily")
     if w is not None and w>10: score-=10; why.append(f"Déjà +{w:.0f} % en 5 jours")
     for n in news: n["t"]=fr(n["t"])
-    raisons=synthese([(n["datetime"],n["headline"]) for n in raw],pr.get("name",s),s)
+    raisons=synthese(items,pr.get("name",s),s)
     stocks.append({"raisons":raisons,"s":s,"z":"US","nom":pr.get("name",s),"logo":pr.get("logo",""),"cap":cap,"small":0<cap<5000,"score":max(0,min(100,score)),"why":why,"news":news,"p":q.get("c"),"dp":q.get("dp")})
 
 for name in EU:
-    xml=get("https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":f'"{name}" action when:14d',"hl":"fr","gl":"FR","ceid":"FR:fr"}))
-    items=[]
-    if xml:
-        for i in ET.fromstring(xml).iter("item"):
-            items.append((parsedate_to_datetime(i.findtext("pubDate")).timestamp(),i.findtext("title"),i.findtext("source") or "",i.findtext("link")))
+    items=articles(name)
     score,why,news=analyse(items)
     for n in news: n["t"]=fr(n["t"])
     stocks.append({"raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":name in SMALL,"score":max(0,min(100,score)),"why":why,"news":news})
