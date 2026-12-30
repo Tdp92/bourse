@@ -34,7 +34,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const tv=(name,cfg,h)=>`<iframe title="graphique" style="width:100%;height:${h}px;border:0" src="https://s.tradingview.com/embed-widget/${name}/?locale=fr#${encodeURIComponent(JSON.stringify({width:"100%",height:h,colorTheme:matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light",...cfg}))}"></iframe>`;
 const EUR={"Airbus":"EURONEXT:AIR","Thales":"EURONEXT:HO","Dassault Aviation":"EURONEXT:AM","Safran":"EURONEXT:SAF","Schneider Electric":"EURONEXT:SU","STMicroelectronics":"EURONEXT:STMPA","TotalEnergies":"EURONEXT:TTE","Sanofi":"EURONEXT:SAN","Atos":"EURONEXT:ATO","Eutelsat":"EURONEXT:ETL","Rheinmetall":"XETR:RHM","ASML":"EURONEXT:ASML","Exail Technologies":"EURONEXT:EXA","Lumibird":"EURONEXT:LBIRD","2CRSi":"EURONEXT:AL2SI","Nanobiotix":"EURONEXT:NANO","Valneva":"EURONEXT:VLA","Inventiva":"EURONEXT:IVA","Soitec":"EURONEXT:SOI","Kalray":"EURONEXT:ALKAL"};
 const logo=x=>`<span class="logo">${esc((x.nom||x.s)[0])}${x.logo?`<img src="${esc(x.logo)}" alt="" onerror="this.remove()">`:""}</span>`;
-const top=(small,n)=>data.stocks.filter(x=>!!x.small===small&&x.score>=55).slice(0,n);
+const meilleurs=(small,n)=>data.stocks.filter(x=>!!x.small===small&&x.score>=55).slice(0,n);
 const news=(n,who)=>`<p><small>${who?esc(who)+", ":""}<b>${n.k}</b>, ${esc(n.s)}, ${new Date(n.d*1000).toLocaleDateString("fr")}</small><br>${/^https?:/.test(n.u)?`<a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a>`:esc(n.t)}</p>`;
 function row(x){
  const q=live[x.s]||x,c=q.dp>=0?"up":"down";
@@ -42,14 +42,14 @@ function row(x){
  (open===x.s?tv("mini-symbol-overview",{symbol:EUR[x.s]||x.s,dateRange:"3M"},220)+(x.news||[]).map(n=>news(n)).join(""):"");
 }
 const find=s=>data.stocks.find(x=>x.s===s)||{s,z:"US"};
-function shown(){return tab==="Accueil"?[...top(true,8),...top(false,3)]:tab==="Radar"?data.stocks.filter(x=>filtre==="Toutes"||(filtre==="Europe"?x.z==="Europe":x.small)).slice(0,20):tab==="Marchés"?data.stocks.filter(x=>x.z==="US").slice(0,30):tab==="Liste"?mine.map(find):[]}
+function shown(){return tab==="Accueil"?[...meilleurs(true,8),...meilleurs(false,3)]:tab==="Radar"?data.stocks.filter(x=>filtre==="Toutes"||(filtre==="Europe"?x.z==="Europe":x.small)).slice(0,20):tab==="Marchés"?data.stocks.filter(x=>x.z==="US").slice(0,30):tab==="Liste"?mine.map(find):[]}
 function render(){
  $("h").textContent=tab;
  $("maj").textContent=data.maj?"Analyse du "+new Date(data.maj*1000).toLocaleString("fr"):"Pas encore d’analyse : lance le robot dans l’onglet Actions de GitHub.";
  $("nav").innerHTML=TABS.map(t=>`<button class="${t===tab?"on":""}" data-t="${t}">${t}</button>`).join("");
  let h=shown().map(row).join("");
  if(tab==="Radar")h=`<p>${["Petites","Toutes","Europe"].map(f=>`<button class="chip ${f===filtre?"on":""}" data-f="${f}">${f}</button>`).join(" ")}</p>`+h;
- if(tab==="Accueil"){const p=top(true,8),g=top(false,3);
+ if(tab==="Accueil"){const p=meilleurs(true,8),g=meilleurs(false,3);
   h=`<h2>Priorités du moment</h2>`+(p.length?p.slice(0,3).map((x,i)=>`<section class="card c${i}">${row(x)}</section>`).join(""):"<p>Aucune petite société ne ressort nettement. Mieux vaut attendre.</p>")+
   (p.length>3?"<h2>À surveiller</h2>"+p.slice(3).map(row).join(""):"")+(g.length?"<h2>Grandes valeurs</h2>"+g.map(row).join(""):"")+
   `<p><small>Les petites sociétés peuvent perdre 50 % très vite. Un signal n’est pas une garantie.</small></p>`}
