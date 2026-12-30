@@ -3,8 +3,9 @@ from email.utils import parsedate_to_datetime
 KEY=os.environ["FINNHUB_KEY"].strip()
 US="IONQ RGTI QBTS QUBT ARQQ LAES OKLO SMR NNE LTBR UEC RKLB ASTS LUNR RDW BKSY PL SATL KTOS RCAT UMAC ONDS SOUN BBAI SERV AEVA OUST NVTS INDI CRSP BEAM NTLA RXRX ABCL VKTX TEM HIMS ENVX EOSE FLNC JOBY ACHR".split()
 SMALL={"Exail Technologies":"exail.com","Lumibird":"lumibird.com","2CRSi":"2crsi.com","Nanobiotix":"nanobiotix.com","Valneva":"valneva.com","Inventiva":"inventivapharma.com","Soitec":"soitec.com","Kalray":"kalrayinc.com","Waga Energy":"waga-energy.com","Lhyfe":"lhyfe.com"}
-DOM=SMALL
-EU=list(SMALL)
+KNOWN={"Vinci":"vinci.com","Eiffage":"eiffage.com","Bouygues":"bouygues.com","Renault":"renaultgroup.com","Stellantis":"stellantis.com","Michelin":"michelin.com","Carrefour":"carrefour.com","Orange":"orange.com","Accor":"accor.com","Air France-KLM":"airfranceklm.com","Ubisoft":"ubisoft.com","Fnac Darty":"fnacdarty.com","BIC":"bic.com","Engie":"engie.com","Puma":"puma.com","Adidas":"adidas.com","BMW":"bmw.com"}
+DOM={**SMALL,**KNOWN}
+EU=list(DOM)
 POS=r"contract|deal|acqui|beats|raises|approv|partnership|record|upgrade|contrat|rachat|hausse|commande|partenariat|relève"
 NEG=r"lawsuit|downgrade|miss(es|ed)?\b|\bcuts?\b|probe|recall|offering|plunge|chute|enquête|abaisse|perte|amende"
 RUM=r"reportedly|rumou?r|sources|in talks|takeover|considering|selon des|rumeur|envisage|pourparlers|\bOPA\b"
@@ -110,7 +111,7 @@ for name in EU:
             items.append((parsedate_to_datetime(i.findtext("pubDate")).timestamp(),i.findtext("title"),i.findtext("source") or "",i.findtext("link")))
     score,why,news=analyse(items)
     for n in news: n["t"]=fr(n["t"])
-    stocks.append({"raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":True,"score":max(0,min(100,score)),"why":why,"news":news})
+    stocks.append({"raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":name in SMALL,"score":max(0,min(100,score)),"why":why,"news":news})
 
 hist=load("history.json",[])
 price={x["s"]:x.get("p") for x in stocks}

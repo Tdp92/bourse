@@ -33,7 +33,8 @@ const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(
 let data={stocks:[]},hist=[],tab="Accueil",filtre="Petites",mine=store("mine")||[],live={},open=null;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const tv=(name,cfg,h)=>`<iframe title="graphique" style="width:100%;height:${h}px;border:0" src="https://s.tradingview.com/embed-widget/${name}/?locale=fr#${encodeURIComponent(JSON.stringify({width:"100%",height:h,colorTheme:matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light",...cfg}))}"></iframe>`;
-const EUR={"Airbus":"EURONEXT:AIR","Thales":"EURONEXT:HO","Dassault Aviation":"EURONEXT:AM","Safran":"EURONEXT:SAF","Schneider Electric":"EURONEXT:SU","STMicroelectronics":"EURONEXT:STMPA","TotalEnergies":"EURONEXT:TTE","Sanofi":"EURONEXT:SAN","Atos":"EURONEXT:ATO","Eutelsat":"EURONEXT:ETL","Rheinmetall":"XETR:RHM","ASML":"EURONEXT:ASML","Exail Technologies":"EURONEXT:EXA","Lumibird":"EURONEXT:LBIRD","2CRSi":"EURONEXT:AL2SI","Nanobiotix":"EURONEXT:NANO","Valneva":"EURONEXT:VLA","Inventiva":"EURONEXT:IVA","Soitec":"EURONEXT:SOI","Kalray":"EURONEXT:ALKAL"};
+const EUR={"Airbus":"EURONEXT:AIR","Thales":"EURONEXT:HO","Dassault Aviation":"EURONEXT:AM","Safran":"EURONEXT:SAF","Schneider Electric":"EURONEXT:SU","STMicroelectronics":"EURONEXT:STMPA","TotalEnergies":"EURONEXT:TTE","Sanofi":"EURONEXT:SAN","Atos":"EURONEXT:ATO","Eutelsat":"EURONEXT:ETL","Rheinmetall":"XETR:RHM","ASML":"EURONEXT:ASML","Exail Technologies":"EURONEXT:EXA","Lumibird":"EURONEXT:LBIRD","2CRSi":"EURONEXT:AL2SI","Nanobiotix":"EURONEXT:NANO","Valneva":"EURONEXT:VLA","Inventiva":"EURONEXT:IVA","Soitec":"EURONEXT:SOI","Kalray":"EURONEXT:ALKAL","Vinci":"EURONEXT:DG","Eiffage":"EURONEXT:FGR","Bouygues":"EURONEXT:EN","Renault":"EURONEXT:RNO","Stellantis":"EURONEXT:STLAP","Michelin":"EURONEXT:ML","Carrefour":"EURONEXT:CA","Orange":"EURONEXT:ORA","Accor":"EURONEXT:AC","Air France-KLM":"EURONEXT:AF","Ubisoft":"EURONEXT:UBI","Fnac Darty":"EURONEXT:FNAC","BIC":"EURONEXT:BB","Engie":"EURONEXT:ENGI","Puma":"XETR:PUM","Adidas":"XETR:ADS","BMW":"XETR:BMW"};
+const europe=()=>data.stocks.filter(x=>x.z==="Europe"&&!meilleurs(true,8).includes(x)).slice(0,5);
 const logo=x=>`<span class="logo">${esc((x.nom||x.s)[0])}${x.logo?`<img src="${esc(x.logo)}" alt="" onerror="this.remove()">`:""}</span>`;
 const meilleurs=(small,n)=>data.stocks.filter(x=>!!x.small===small&&x.score>=55).slice(0,n);
 const news=(n,who)=>`<p><small>${who?esc(who)+", ":""}<b>${n.k}</b>, ${esc(n.s)}, ${new Date(n.d*1000).toLocaleDateString("fr")}</small><br>${/^https?:/.test(n.u)?`<a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a>`:esc(n.t)}</p>`;
@@ -48,7 +49,7 @@ function row(x,card){
  (card?synth(x):"")+(open===x.s?(card?"":synth(x))+tv("mini-symbol-overview",{symbol:EUR[x.s]||x.s,dateRange:"3M"},220)+(x.news||[]).map(n=>news(n)).join(""):"");
 }
 const find=s=>data.stocks.find(x=>x.s===s)||{s,z:"US"};
-function shown(){return tab==="Accueil"?meilleurs(true,8):tab==="Radar"?data.stocks.filter(x=>filtre==="Toutes"||(filtre==="Europe"?x.z==="Europe":x.small)).slice(0,20):tab==="Marchés"?data.stocks.filter(x=>x.z==="US").slice(0,30):tab==="Liste"?mine.map(find):[]}
+function shown(){return tab==="Accueil"?[...meilleurs(true,8),...europe()]:tab==="Radar"?data.stocks.filter(x=>filtre==="Toutes"||(filtre==="Europe"?x.z==="Europe":x.small)).slice(0,20):tab==="Marchés"?data.stocks.filter(x=>x.z==="US").slice(0,30):tab==="Liste"?mine.map(find):[]}
 function render(){
  $("h").textContent=tab;
  $("maj").textContent=data.maj?"Analyse du "+new Date(data.maj*1000).toLocaleString("fr"):"Pas encore d’analyse : lance le robot dans l’onglet Actions de GitHub.";
@@ -58,6 +59,7 @@ function render(){
  if(tab==="Accueil"){const p=meilleurs(true,8);
   h=`<h2>Priorités du moment</h2>`+(p.length?p.slice(0,3).map((x,i)=>`<section class="card c${i}">${row(x,true)}</section>`).join(""):"<p>Aucune petite société ne ressort nettement. Mieux vaut attendre.</p>")+
   (p.length>3?"<h2>À surveiller</h2>"+p.slice(3).map(x=>row(x)).join(""):"")+
+  `<h2>En France et en Europe</h2>`+europe().map(x=>`<section>${row(x,true)}</section>`).join("")+
   `<p><small>Les petites sociétés peuvent perdre 50 % très vite. Un signal n’est pas une garantie.</small></p>`}
  if(tab==="Marchés")h=tv("market-overview",{tabs:[{title:"Indices",symbols:[{s:"FOREXCOM:SPXUSD",d:"S&P 500"},{s:"FOREXCOM:NSXUSD",d:"Nasdaq 100"},{s:"FOREXCOM:FRA40",d:"CAC 40"},{s:"BITSTAMP:BTCUSD",d:"Bitcoin"}]}]},400)+h;
  if(tab==="Liste")h=`<input id="add" placeholder="Ajouter un symbole américain (ex. ORCL)">`+(h||"<p>Touche ☆ sur une valeur pour la suivre.</p>");
