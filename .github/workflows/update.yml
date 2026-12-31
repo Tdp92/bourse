@@ -14,6 +14,7 @@ jobs:
       - run: python3 robot.py
         env:
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+          OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
       - run: |
           git config user.name robot
           git config user.email robot@users.noreply.github.com
