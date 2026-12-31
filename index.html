@@ -30,7 +30,7 @@ let data={stocks:[]},mine=store("mine")||[],filtre="Tout",fiche=null,reglages=fa
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const tv=(name,cfg,h)=>`<iframe title="graphique" style="width:100%;height:${h}px;border:0" src="https://s.tradingview.com/embed-widget/${name}/?locale=fr#${encodeURIComponent(JSON.stringify({width:"100%",height:h,colorTheme:matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light",...cfg}))}"></iframe>`;
 const EUR={"Airbus":"EURONEXT:AIR","Thales":"EURONEXT:HO","Dassault Aviation":"EURONEXT:AM","Safran":"EURONEXT:SAF","Schneider Electric":"EURONEXT:SU","STMicroelectronics":"EURONEXT:STMPA","TotalEnergies":"EURONEXT:TTE","Sanofi":"EURONEXT:SAN","Atos":"EURONEXT:ATO","Eutelsat":"EURONEXT:ETL","Rheinmetall":"XETR:RHM","ASML":"EURONEXT:ASML","Exail Technologies":"EURONEXT:EXA","Lumibird":"EURONEXT:LBIRD","2CRSi":"EURONEXT:AL2SI","Nanobiotix":"EURONEXT:NANO","Valneva":"EURONEXT:VLA","Inventiva":"EURONEXT:IVA","Soitec":"EURONEXT:SOI","Kalray":"EURONEXT:ALKAL","Vinci":"EURONEXT:DG","Eiffage":"EURONEXT:FGR","Bouygues":"EURONEXT:EN","Renault":"EURONEXT:RNO","Stellantis":"EURONEXT:STLAP","Michelin":"EURONEXT:ML","Carrefour":"EURONEXT:CA","Orange":"EURONEXT:ORA","Accor":"EURONEXT:AC","Air France-KLM":"EURONEXT:AF","Ubisoft":"EURONEXT:UBI","Fnac Darty":"EURONEXT:FNAC","BIC":"EURONEXT:BB","Engie":"EURONEXT:ENGI","Puma":"XETR:PUM","Adidas":"XETR:ADS","BMW":"XETR:BMW"};
-const logo=x=>`<span class="logo">${esc((x.nom||x.s)[0])}${x.logo?`<img src="${esc(x.logo)}" alt="" onerror="this.remove()">`:""}</span>`;
+const logo=x=>`<span class="logo">${esc((x.nom||x.s)[0])}${x.logo?`<img loading="lazy" src="${esc(x.logo)}" alt="" onerror="this.remove()">`:""}</span>`;
 const news=(n,who)=>`<p><small>${who?esc(who)+", ":""}<b>${n.k}</b>, ${esc(n.s)}, ${new Date(n.d*1000).toLocaleDateString("fr")}</small><br>${/^https?:/.test(n.u)?`<a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a>`:esc(n.t)}</p>`;
 const SENS={"Nouveau c":["Un contrat apporte des revenus concrets.","son montant par rapport au chiffre d’affaires"],"Partenari":["Un partenariat peut ouvrir un marché, mais ne rapporte pas toujours tout de suite.","s’il y a un engagement chiffré"],"Étape rég":["Un résultat clinique ou une autorisation peut faire bouger fortement le cours, dans les deux sens.","la date et le résultat de la prochaine étape"],"Rachat ou":["Une offre de rachat se fait souvent au-dessus du cours, mais une rumeur peut retomber.","une confirmation officielle"],"Activité ":["Des ventes en hausse soutiennent le cours dans la durée.","si la société gagne de l’argent ou en perd encore"],"Des analy":["Un avis favorable attire des acheteurs, souvent pour un temps.","l’objectif de cours annoncé"],"Argent fr":["Un financement sécurise le développement.","s’il crée de nouvelles actions"],"Nouveau p":["Un lancement ne compte que s’il se vend.","les premières commandes"]};
 function synth(x){
@@ -61,21 +61,26 @@ const zone=x=>x.z!=="Europe"?"usa":(EUR[x.s]||x.tv||"").startsWith("EURONEXT")&&
 const F={"Tout":x=>1,"💎 Petites":x=>x.small,"🇫🇷 France":x=>zone(x)==="fr","🇪🇺 Europe":x=>zone(x)==="eu","🇺🇸 USA":x=>zone(x)==="usa","⭐ Favoris":x=>mine.includes(x.s)};
 const plat=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f’' .-]/g,"").toLowerCase();
 const emoji=x=>({"Signal fort":"🔥","Intéressant":"👀","Prudence":"⚠️","Rien de net":"😴"})[avis(x)[0]];
-const ligne=x=>`<div class="ligne" data-s="${esc(x.s)}" style="--c:${avis(x)[1]}">${logo(x)}<div><b>${esc(x.nom||x.s)}</b><br><small>${esc(ACT[x.s]||x.act||"")}</small><div class="jauge"><i style="width:${x.score||0}%"></i></div></div><span>${emoji(x)} ${x.score??""}</span></div>`;
+const ligne=x=>`<div class="ligne" data-s="${esc(x.s)}" style="--c:${avis(x)[1]}">${logo(x)}<div><b>${esc(x.nom||x.s)}</b><br><small>${esc(ACT[x.s]||x.act||"")}</small><div class="jauge"><i style="width:${x.score||0}%"></i></div></div><span>${emoji(x)} <small>${note(x)}</small></span></div>`;
 function liste(){
  if(q){const l=data.stocks.filter(x=>plat(x.s+(x.nom||"")).includes(plat(q)));
   return l.map(ligne).join("")+ext.map(e=>`<div class="ligne" data-x="${esc(e.symbol)}"><div><b>${esc(e.description)}</b><br><small>${esc(e.symbol)}, hors liste</small></div></div>`).join("")+
   `<p><button id="loin">🔎 Chercher « ${esc(q)} » hors de ma liste</button></p><p><small><a href="https://news.google.com/search?hl=fr&q=${encodeURIComponent(q+" action bourse")}" target="_blank" rel="noopener">Voir les actus de « ${esc(q)} »</a></small></p>`}
  const l=data.stocks.filter(F[filtre]);
  if(!l.length)return "<p>Rien ici pour l’instant.</p>";
- return `<div class="podium">${l.slice(0,3).map((x,i)=>`<div data-s="${esc(x.s)}" style="--c:${["#f5b301","#9aa4b8","#cd7f42"][i]}">${"🥇🥈🥉".match(/./gu)[i]}${logo(x)}<b>${esc(x.nom||x.s)}</b><br>${emoji(x)} ${x.score}</div>`).join("")}</div>`+l.slice(3).map(ligne).join("");
+ return `<div class="podium">${l.slice(0,3).map((x,i)=>`<div data-s="${esc(x.s)}" style="--c:${["#f5b301","#9aa4b8","#cd7f42"][i]}">${"🥇🥈🥉".match(/./gu)[i]}${logo(x)}<b>${esc(x.nom||x.s)}</b><br>${emoji(x)} ${note(x)}</div>`).join("")}</div>`+l.slice(3).map(ligne).join("");
 }
+const note=x=>{const c=(x.info||{}).crit;if(!c)return "actu seule";const d=c.filter(v=>v[1]!==null);return d.filter(v=>v[1]).length+"/"+d.length+" ✅"};
+function barres(t,l){if(!l||!l.length)return "";const m=Math.max(...l.map(v=>Math.abs(v[1])))||1;
+ return `<p><b>${t}</b></p>`+l.map(([a,v])=>`<div style="display:flex;gap:8px;align-items:center"><small>${esc(a)}</small><div style="flex:1"><div style="height:10px;border-radius:9px;width:${Math.abs(v)/m*100}%;background:var(--${v<0?"down":"up"})"></div></div><small>${v.toFixed(1)}</small></div>`).join("")}
+function criteres(x){const i=x.info||{};if(!i.crit)return "<p><small>Chiffres non disponibles : note sur l’actualité seule.</small></p>";
+ return `<p><b>Les 6 critères : ${note(x)}</b></p>`+i.crit.map(([n,ok,t])=>`<div>${ok===null?"❔":ok?"✅":"❌"} ${esc(n)} <small>${esc(t)}</small></div>`).join("")+barres("Ventes par action",i.ans?.ventes)+barres("Marge nette (%)",i.ans?.marge)}
 function detail(x){
  const [a,col]=avis(x),i=x.info||{};
  return `<p><button id="retour">← Retour</button> <button data-star="${esc(x.s)}">${mine.includes(x.s)?"⭐ Suivie":"☆ Suivre"}</button></p>
  <section class="fiche" style="--c:${col}">${logo(x)}<h2>${esc(x.nom||x.s)}</h2><small>${esc(ACT[x.s]||x.act||"")}</small>
  ${x.p?`<p><b>${x.p.toFixed(2)} $</b> <span style="color:var(--${x.dp>=0?"up":"down"})">${(x.dp||0).toFixed(2)} %</span></p>`:""}
- ${x.hors?`<p>${i.s5!=null?"5 jours : "+i.s5.toFixed(1)+" %<br>":""}${i.m3!=null?"3 mois : "+i.m3.toFixed(1)+" %<br>":""}${i.haut?"Plus haut sur un an : "+i.haut+" $":""}</p>`:`<p><span class="avis">${a}</span> <small>note ${x.score}/100</small></p>${synth(x)}`}</section>
+ ${x.hors?`<p>${i.s5!=null?"5 jours : "+i.s5.toFixed(1)+" %<br>":""}${i.m3!=null?"3 mois : "+i.m3.toFixed(1)+" %<br>":""}${i.haut?"Plus haut sur un an : "+i.haut+" $":""}</p>`:`<p><span class="avis">${a}</span> <small>actu ${x.score}/100</small></p>${criteres(x)}${synth(x)}`}</section>
  <section class="fiche">${tv("mini-symbol-overview",{symbol:EUR[x.s]||x.tv||x.s,dateRange:"12M"},220)}</section>
  <section class="fiche"><b>Articles</b>${(x.news||[]).map(n=>news(n)).join("")||"<p>Aucun article trouvé.</p>"}</section>`;
 }
@@ -108,5 +113,5 @@ document.onclick=async e=>{
  render();
 };
 async function load(){try{data=await(await fetch("data.json?"+Date.now())).json()}catch(e){}if(!fiche&&!reglages&&!q)render()}
-render();load();setInterval(load,600000);
+render();load();setInterval(load,3600000);
 </script></html>
