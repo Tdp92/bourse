@@ -2,7 +2,7 @@ name: Radar
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 6-21 * * 1-5"
+    - cron: "17 4,15 * * 1-5"
 permissions:
   contents: write
 concurrency: radar
