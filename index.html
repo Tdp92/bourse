@@ -1,6 +1,7 @@
 <!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><title>Radar</title>
+<link rel="preconnect" href="https://s.tradingview.com">
 <style>
 :root{--bg:#f4f5fb;--card:#fff;--fg:#14152b;--mut:#6b6f8a;--line:#e3e5f0;--up:#079455;--down:#d92d52;--hot:#5b4bff;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#0d0e1a;--card:#181a2b;--fg:#f4f4fb;--mut:#9a9dbb;--line:#2a2d45;--up:#35d68d;--down:#ff6482;--hot:#9a8dff}}
@@ -75,13 +76,14 @@ function barres(t,l){if(!l||!l.length)return "";const m=Math.max(...l.map(v=>Mat
  return `<p><b>${t}</b></p>`+l.map(([a,v])=>`<div style="display:flex;gap:8px;align-items:center"><small>${esc(a)}</small><div style="flex:1"><div style="height:10px;border-radius:9px;width:${Math.abs(v)/m*100}%;background:var(--${v<0?"down":"up"})"></div></div><small>${v.toFixed(1)}</small></div>`).join("")}
 function criteres(x){const i=x.info||{};if(!i.crit)return "<p><small>Chiffres non disponibles : note sur l’actualité seule.</small></p>";
  return `<p><b>Les 6 critères : ${note(x)}</b></p>`+i.crit.map(([n,ok,t])=>`<div>${ok===null?"❔":ok?"✅":"❌"} ${esc(n)} <small>${esc(t)}</small></div>`).join("")+barres("Ventes par action",i.ans?.ventes)+barres("Marge nette (%)",i.ans?.marge)}
+const prix=x=>x.p?`<b>${x.p.toFixed(2)} $</b> <span style="color:var(--${x.dp>=0?"up":"down"})">${(x.dp||0).toFixed(2)} %</span>`:"";
 function detail(x){
  const [a,col]=avis(x),i=x.info||{};
  return `<p><button id="retour">← Retour</button> <button data-star="${esc(x.s)}">${mine.includes(x.s)?"⭐ Suivie":"☆ Suivre"}</button></p>
- <section class="fiche" style="--c:${col}">${logo(x)}<h2>${esc(x.nom||x.s)}</h2><small>${esc(ACT[x.s]||x.act||"")}</small>
- ${x.p?`<p><b>${x.p.toFixed(2)} $</b> <span style="color:var(--${x.dp>=0?"up":"down"})">${(x.dp||0).toFixed(2)} %</span></p>`:""}
- ${x.hors?`<p>${i.s5!=null?"5 jours : "+i.s5.toFixed(1)+" %<br>":""}${i.m3!=null?"3 mois : "+i.m3.toFixed(1)+" %<br>":""}${i.haut?"Plus haut sur un an : "+i.haut+" $":""}</p>`:`<p><span class="avis">${a}</span> <small>actu ${x.score}/100</small></p>${criteres(x)}${synth(x)}`}</section>
  <section class="fiche">${tv("mini-symbol-overview",{symbol:EUR[x.s]||x.tv||x.s,dateRange:"12M"},220)}</section>
+ <section class="fiche" style="--c:${col}">${logo(x)}<h2>${esc(x.nom||x.s)}</h2><small>${esc(ACT[x.s]||x.act||"")}</small>
+ <p id="prix">${prix(x)}</p>
+ ${x.hors?`<p>${i.s5!=null?"5 jours : "+i.s5.toFixed(1)+" %<br>":""}${i.m3!=null?"3 mois : "+i.m3.toFixed(1)+" %<br>":""}${i.haut?"Plus haut sur un an : "+i.haut+" $":""}</p>`:`<p><span class="avis">${a}</span> <small>actu ${x.score}/100</small></p>${criteres(x)}${synth(x)}`}</section>
  <section class="fiche"><b>Articles</b>${(x.news||[]).map(n=>news(n)).join("")||"<p>Aucun article trouvé.</p>"}</section>`;
 }
 function render(){
@@ -109,7 +111,7 @@ document.onclick=async e=>{
  else if(b.dataset.x)return horsListe(b.dataset.x);
  else if(b.dataset.f)filtre=b.dataset.f;
  else if(b.dataset.star){const s=b.dataset.star;mine=mine.includes(s)?mine.filter(v=>v!==s):[...mine,s];store("mine",mine)}
- else{fiche=data.stocks.find(x=>x.s===b.dataset.s);render();scrollTo(0,0);if(fiche.z==="US")api("quote?symbol="+encodeURIComponent(fiche.s)).then(c=>{if(c.c){fiche.p=c.c;fiche.dp=c.dp;render()}}).catch(()=>{});return}
+ else{fiche=data.stocks.find(x=>x.s===b.dataset.s);render();scrollTo(0,0);if(fiche.z==="US")api("quote?symbol="+encodeURIComponent(fiche.s)).then(c=>{if(c.c){fiche.p=c.c;fiche.dp=c.dp;const el=$("prix");if(el)el.innerHTML=prix(fiche)}}).catch(()=>{});return}
  render();
 };
 async function load(){try{data=await(await fetch("data.json?"+Date.now())).json()}catch(e){}if(!fiche&&!reglages&&!q)render()}
