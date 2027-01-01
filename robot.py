@@ -51,7 +51,7 @@ def analyse(items):
     if pos: why.append(f"{pos} titres positifs")
     if neg: why.append(f"{neg} titres négatifs")
     if rum: why.append(f"{rum} rumeurs")
-    news=[{"d":int(d),"t":t,"s":s,"u":u,"k":"Rumeur" if re.search(RUM,t,re.I) else "Officiel" if re.search(OFF,s,re.I) else "Presse"} for d,t,s,u in items[:6]]
+    news=[{"d":int(d),"t":t,"s":s,"u":u,"k":"Rumeur" if re.search(RUM,t,re.I) else "Officiel" if re.search(OFF,s,re.I) else "Presse"} for d,t,s,u in items[:3]]
     return score,why,news
 
 CATS=[(r"contract|awarded|order|contrat|commande","Nouveau contrat ou commande : des revenus en plus à attendre",0),
@@ -68,32 +68,41 @@ CATS=[(r"contract|awarded|order|contrat|commande","Nouveau contrat ou commande :
 TRAD={}
 def fr(t):
     if t not in TRAD:
+        if REFUS["trad"]>=3: return t
         try:
             u="https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&q="+urllib.parse.quote(t)
             j=json.loads(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=10).read())
-            TRAD[t]="".join(p[0] for p in j[0]); time.sleep(0.3)
-        except Exception: return t
+            TRAD[t]="".join(p[0] for p in j[0]); time.sleep(0.5); REFUS["trad"]=0
+        except Exception:
+            REFUS["trad"]+=1; return t
     return TRAD[t]
 
 def synthese(items,nom,s):
     key=nom.split()[0].lower().strip(",.")
     rel=[t for d,t,*_ in sorted(items,reverse=True) if NOW-d<604800 and (key in t.lower() or re.search(rf"\b{re.escape(s)}\b",t))]
     out=[]
+    tr=(lambda t:t) if s==nom else fr
     for rx,label,risk in CATS:
         m=[t for t in rel if re.search(rx,t,re.I)]
-        if m: out.append({"t":label,"n":len(m),"ex":fr(m[0]),"exs":[fr(t) for t in m[:2]],"risk":risk,"rum":bool(re.search(RUM,m[0],re.I))})
+        if m: out.append({"t":label,"n":len(m),"ex":tr(m[0]),"exs":[tr(m[0])],"risk":risk,"rum":bool(re.search(RUM,m[0],re.I))})
     return sorted(out,key=lambda o:-o["n"])
 
 SITES="boursorama.com zonebourse.com lesechos.fr investir.lesechos.fr tradingsat.com boursier.com bfmtv.com latribune.fr capital.fr fr.investing.com".split()
 
+REFUS={"google":0,"trad":0,"yahoo":0}
 def gnews(q):
-    time.sleep(0.4)
-    xml=get("https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":q+" when:14d","hl":"fr","gl":"FR","ceid":"FR:fr"}))
     items=[]
+    if REFUS["google"]>=5: return items
+    time.sleep(2.5)
     try:
+        u="https://news.google.com/rss/search?"+urllib.parse.urlencode({"q":q+" when:14d","hl":"fr","gl":"FR","ceid":"FR:fr"})
+        xml=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=20).read()
         for i in ET.fromstring(xml).iter("item"):
             items.append((parsedate_to_datetime(i.findtext("pubDate")).timestamp(),i.findtext("title"),i.findtext("source") or "",i.findtext("link")))
-    except Exception as e: print("flux illisible",q,e)
+        REFUS["google"]=0
+    except Exception as e:
+        if "429" in str(e):
+            REFUS["google"]+=1; print("Google demande de ralentir"); time.sleep(60)
     return items
 
 def concerne(titre,court,ticker):
@@ -108,7 +117,7 @@ def concerne(titre,court,ticker):
 
 def articles(nom,extra=(),ticker=""):
     court=re.sub(r"[,.]? (Inc|Corp|Corporation|Ltd|PLC|Holdings?|Group|SE|SA|NV)\b.*","",nom)
-    tout=list(extra)+gnews(f'"{court}" (action OR bourse)')+gnews(f'"{court}" ('+" OR ".join("site:"+s for s in SITES)+")")
+    tout=list(extra) if ticker else gnews(f'"{court}" (action OR bourse)')
     vus={}
     for i in [i for i in tout if concerne(i[1],court,ticker)]: vus.setdefault(re.sub(r"\W","",i[1].split(" - ")[0].lower())[:70],i)
     return list(vus.values())
@@ -162,9 +171,12 @@ for s in US:
     info["crit"],info["ans"]=criteres(met,(rm.get("series") or {}).get("annual") or {},info,raisons)
     stocks.append({"act":act,"info":info,"raisons":raisons,"s":s,"z":"US","nom":pr.get("name",s),"logo":pr.get("logo",""),"cap":cap,"small":0<cap<5000,"score":max(0,min(100,score)),"why":why,"news":news,"p":q.get("c"),"dp":q.get("dp")})
 
+prec={x["s"]:x for x in load("data.json",{}).get("stocks",[])}
 for name in EU:
     items=articles(name)
     score,why,news=analyse(items)
+    if not items and name in prec:
+        stocks.append(prec[name]); continue
     m=META.get(name)
     stocks.append({"act":m[2] if m else "","tv":m[1] if m else "","raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":name in SMALL,"score":max(0,min(100,score)),"why":why,"news":news})
 
@@ -182,8 +194,9 @@ def yahoo():
         place,sym=code.split(":")
         sym=sym.rstrip(".").replace("_","-")
         s=sym+(".AS" if sym in ("ASML","HEIA","PHIA","ADYEN","MT") else suf[place])
+        if REFUS["yahoo"]>=8: break
         try:
-            time.sleep(1)
+            time.sleep(2)
             t=yf.Ticker(s); i=t.info; c=t.history(period="3mo")["Close"].dropna()
             info={}
             if len(c)>6: info={"s5":float(c.iloc[-1]/c.iloc[-6]-1)*100,"m3":float(c.iloc[-1]/c.iloc[0]-1)*100}
@@ -198,6 +211,7 @@ def yahoo():
                 r=t.recommendations.iloc[0]; tot=int(sum(r[k] for k in("strongBuy","buy","hold","sell","strongSell")))
                 info["reco"]=[int(r["strongBuy"]+r["buy"]),tot]
             except Exception: pass
+            REFUS["yahoo"]=0
             m={"revenueGrowthTTMYoy":None if i.get("revenueGrowth") is None else i["revenueGrowth"]*100,
                "revenueGrowth3Y":((ventes[-1][1]/ventes[0][1])**(1/(len(ventes)-1))-1)*100 if len(ventes)>2 else None,
                "netProfitMarginTTM":None if i.get("profitMargins") is None else i["profitMargins"]*100,
@@ -205,7 +219,9 @@ def yahoo():
             info["crit"],info["ans"]=criteres(m,{"netMargin":marge},info,x["raisons"])
             info["ans"]["ventes"]=ventes
             if any(k[1] is not None for k in info["crit"][:5]): x["info"]=info; ok+=1
-        except Exception as e: print("yahoo",s,str(e)[:80])
+        except Exception as e:
+            print("yahoo",s,str(e)[:80])
+            if "429" in str(e) or "Too Many" in str(e): REFUS["yahoo"]+=1; time.sleep(30)
     print("chiffres européens :",ok)
 yahoo()
 
