@@ -168,6 +168,47 @@ for name in EU:
     m=META.get(name)
     stocks.append({"act":m[2] if m else "","tv":m[1] if m else "","raisons":synthese(items,name,name),"s":name,"z":"Europe","nom":name,"logo":f"https://www.google.com/s2/favicons?domain={DOM[name]}&sz=64","small":name in SMALL,"score":max(0,min(100,score)),"why":why,"news":news})
 
+def yahoo():
+    import subprocess,sys
+    subprocess.run([sys.executable,"-m","pip","install","-q","--break-system-packages","yfinance"],check=False)
+    try: import yfinance as yf
+    except Exception as e: return print("yfinance absent",e)
+    tv=dict(re.findall(r'"([^"]+)":"((?:EURONEXT|XETR|MIL|BME|OMXSTO|OMXCOP|OMXHEX|SIX|LSE|OSL|NYSE|NASDAQ):[^"]+)"',open("index.html").read()))
+    suf={"EURONEXT":".PA","XETR":".DE","MIL":".MI","BME":".MC","OMXSTO":".ST","OMXCOP":".CO","OMXHEX":".HE","SIX":".SW","LSE":".L","OSL":".OL","NYSE":"","NASDAQ":""}
+    ok=0
+    for x in stocks:
+        code=x.get("tv") or tv.get(x["s"])
+        if x["z"]!="Europe" or not code: continue
+        place,sym=code.split(":")
+        sym=sym.rstrip(".").replace("_","-")
+        s=sym+(".AS" if sym in ("ASML","HEIA","PHIA","ADYEN","MT") else suf[place])
+        try:
+            time.sleep(1)
+            t=yf.Ticker(s); i=t.info; c=t.history(period="3mo")["Close"].dropna()
+            info={}
+            if len(c)>6: info={"s5":float(c.iloc[-1]/c.iloc[-6]-1)*100,"m3":float(c.iloc[-1]/c.iloc[0]-1)*100}
+            ventes,marge=[],[]
+            try:
+                st=t.income_stmt
+                for d in sorted(st.columns):
+                    v,n=st.at["Total Revenue",d],st.at["Net Income",d]
+                    if v==v and n==n and v: ventes.append((str(d.year),float(v)/1e9)); marge.append({"period":str(d.year),"v":float(n/v)})
+            except Exception: pass
+            try:
+                r=t.recommendations.iloc[0]; tot=int(sum(r[k] for k in("strongBuy","buy","hold","sell","strongSell")))
+                info["reco"]=[int(r["strongBuy"]+r["buy"]),tot]
+            except Exception: pass
+            m={"revenueGrowthTTMYoy":None if i.get("revenueGrowth") is None else i["revenueGrowth"]*100,
+               "revenueGrowth3Y":((ventes[-1][1]/ventes[0][1])**(1/(len(ventes)-1))-1)*100 if len(ventes)>2 else None,
+               "netProfitMarginTTM":None if i.get("profitMargins") is None else i["profitMargins"]*100,
+               "totalDebt/totalEquityQuarterly":None if i.get("debtToEquity") is None else i["debtToEquity"]/100}
+            info["crit"],info["ans"]=criteres(m,{"netMargin":marge},info,x["raisons"])
+            info["ans"]["ventes"]=ventes
+            if any(k[1] is not None for k in info["crit"][:5]): x["info"]=info; ok+=1
+        except Exception as e: print("yahoo",s,str(e)[:80])
+    print("chiffres européens :",ok)
+yahoo()
+
 GROQ=os.environ.get("OPENROUTER_KEY","").strip()
 def texte(url,resume):
     try:
